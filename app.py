@@ -100,10 +100,10 @@ else:
     st.success(f"All engineering checks passed; the mixture lies inside the applicability domain of the database "
                f"(RBR = {MIX['RBR (%)']:.0f}%).")
 
-tab_p, tab_o, tab_r, tab_i = st.tabs(["Predict", "Optimize", "Redesign", "About the model"])
+PAGE = st.radio("Module", ["Predict", "Optimize", "Redesign", "About the model"], horizontal=True, key="page", label_visibility="collapsed")
 
 # ------------------------------------------------------------------------------------------------ Predict
-with tab_p:
+if PAGE == "Predict":
     M = pd.DataFrame([MIX])
     with st.spinner("Sampling the predictive distributions…"):
         D, stg = ENG.evaluate(M, 1000, 100, seed=1, crit=CRIT)
@@ -164,10 +164,11 @@ def run_opt(n_gen, p):
     des = dz.Designer(ENG, MIX, crit=CRIT, n_e=200, n_rd=30, seed=0)
     front, arch, hist = des.run(n_gen=n_gen, p=p, progress=lambda g, n: bar.progress(g / n, text=f"Generation {g} of {n}"))
     bar.empty()
-    st.session_state["opt"] = dict(front=front, arch=arch, hist=hist, mix=dict(MIX), crit=dict(CRIT), cur=D.iloc[0].to_dict())
+    cur = ENG.evaluate(pd.DataFrame([MIX]), 1000, 100, seed=1, crit=CRIT)[0].iloc[0].to_dict()
+    st.session_state["opt"] = dict(front=front, arch=arch, hist=hist, mix=dict(MIX), crit=dict(CRIT), cur=cur)
 
 
-with tab_o:
+if PAGE == "Optimize":
     st.markdown("Keeps the entered **gradation and volumetrics** and searches RAP and RAS contents, RAS type, binder grade, "
                 "binder content (within the training range of this NMAS), production type and temperature. Objectives: "
                 "minimise mean GWP and 90th-percentile rut depth, maximise 10th-percentile |E*| at 21.1 °C; every criterion "
@@ -208,13 +209,13 @@ with tab_o:
                 + ("30–90 s in the browser)." if IN_BROWSER else "10 s)."))
 
 # ------------------------------------------------------------------------------------------------ Redesign
-with tab_r:
+if PAGE == "Redesign":
     st.markdown("Finds the **closest** design to the entered mixture (same gradation) that lowers GWP by at least τ "
                 "without lowering its probability of meeting the criteria. It searches the designs evaluated by the optimiser.")
     tau = st.slider("Required GWP reduction τ (%)", 5, 30, 10, 5) / 100
     R = st.session_state.get("opt")
     if not R:
-        st.info("Run the optimisation first (Optimize tab).")
+        st.info("Run the optimisation first (Optimize).")
     else:
         if R["mix"] != MIX: st.warning("The inputs changed since the last optimisation; run it again for an up-to-date redesign.")
         x0 = dict(R["mix"], GWP=R["cur"]["GWP"], p_meet=R["cur"]["p_meet"])
@@ -235,7 +236,7 @@ with tab_r:
             st.dataframe(pd.DataFrame(rows).astype(str), hide_index=True, use_container_width=True)
 
 # ------------------------------------------------------------------------------------------------ About
-with tab_i:
+if PAGE == "About the model":
     st.markdown(f"""
 **Models.** One PI-Engression model per output (|E*|, rut depth, GWP), trained on {META['n_train_mixtures']} real RAP–RAS mixtures
 plus 46 PI-ForestFlow synthetic mixtures (TSTR). Each model learns a probabilistic correction to a physical baseline:
